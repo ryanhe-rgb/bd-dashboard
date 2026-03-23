@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boost:meme &lt;10% â Weighted Score Ranking</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      padding: 32px 24px;
+    }
+    h1 { text-align: center; font-size: 22px; font-weight: 700; color: #f8fafc; margin-bottom: 6px; }
+    .subtitle { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
+
+    .badge-row {
+      display: flex; justify-content: center; gap: 12px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .badge {
+      background: #1e293b; border: 1px solid #334155;
+      border-radius: 20px; padding: 5px 14px;
+      font-size: 12px; color: #94a3b8;
+    }
+    .badge span { color: #38bdf8; font-weight: 600; }
+
+    /* Weight formula display */
+    .formula-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 0; max-width: 400px; margin: 0 auto 28px; border-radius: 8px;
+      overflow: hidden; font-size: 12px; font-weight: 600;
+    }
+    .formula-vol {
+      background: #14532d; color: #86efac;
+      padding: 8px 0; flex: 8; text-align: center;
+    }
+    .formula-boost {
+      background: #1e3a5f; color: #93c5fd;
+      padding: 8px 0; flex: 2; text-align: center;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex; justify-content: center; gap: 20px;
+      flex-wrap: wrap; margin-bottom: 28px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+    .legend-dot.top    { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+    .legend-dot.mid    { background: #f59e0b; box-shadow: 0 0 6px #f59e0b44; }
+    .legend-dot.normal { background: #334155; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 20px; max-width: 1400px; margin: 0 auto;
+    }
+
+    /* Cards */
+    .card {
+      background: #1e293b; border: 1px solid #2d3f55;
+      border-radius: 12px; padding: 18px 18px 14px;
+      position: relative;
+    }
+    .card.tier-top {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 1px #22c55e44, 0 4px 24px #22c55e1a;
+      background: linear-gradient(135deg, #172515 0%, #1e293b 55%);
+    }
+    .card.tier-mid {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 1px #f59e0b33, 0 4px 18px #f59e0b12;
+      background: linear-gradient(135deg, #221f10 0%, #1e293b 55%);
+    }
+
+    /* Rank badge */
+    .rank-badge {
+      position: absolute; top: -1px; left: 12px;
+      font-size: 10px; font-weight: 700; padding: 2px 9px;
+      border-radius: 0 0 6px 6px; letter-spacing: 0.03em;
+    }
+    .card.tier-top .rank-badge { background: #22c55e; color: #0f1117; }
+    .card.tier-mid .rank-badge { background: #f59e0b; color: #0f1117; }
+    .card.tier-low .rank-badge { background: #334155; color: #94a3b8; }
+
+    .card-header {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; margin-bottom: 4px; margin-top: 12px;
+    }
+    .project-name { font-size: 13.5px; font-weight: 600; color: #f1f5f9; line-height: 1.3; max-width: 195px; }
+    .bd-tag { font-size: 10.5px; background: #0f2940; color: #38bdf8; border-radius: 4px; padding: 2px 7px; white-space: nowrap; }
+
+    /* Score bar */
+    .score-section { margin-bottom: 10px; }
+    .score-label-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 4px;
+    }
+    .score-label { font-size: 10px; color: #64748b; }
+    .score-value { font-size: 13px; font-weight: 700; }
+    .card.tier-top .score-value { color: #22c55e; }
+    .card.tier-mid .score-value { color: #f59e0b; }
+    .card.tier-low .score-value { color: #94a3b8; }
+
+    .score-track {
+      height: 6px; background: #0f1117; border-radius: 3px; overflow: hidden;
+      display: flex; gap: 1px;
+    }
+    .score-fill-vol   { height: 100%; border-radius: 3px 0 0 3px; background: #22c55e; transition: width 0.4s; }
+    .score-fill-boost { height: 100%; border-radius: 0 3px 3px 0; background: #38bdf8; transition: width 0.4s; }
+
+    .sub-scores {
+      display: flex; gap: 10px; margin-top: 3px;
+    }
+    .sub-score { font-size: 9.5px; color: #475569; }
+    .sub-score span { font-weight: 600; }
+    .sub-score.vol-sub span { color: #86efac; }
+    .sub-score.boost-sub span { color: #93c5fd; }
+
+    .boost-row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .boost-pill {
+      font-size: 10px; color: #94a3b8; background: #0f1117;
+      border-radius: 4px; padding: 2px 6px; border: 1px solid #2d3f55;
+    }
+    .boost-pill strong { color: #a3e635; }
+    .boost-pill .arr-up   { color: #f87171; font-size: 9px; }
+    .boost-pill .arr-down { color: #4ade80; font-size: 9px; }
+    .boost-pill .arr-flat { color: #64748b; font-size: 9px; }
+
+    .vol-trend-row {
+      display: flex; align-items: center; gap: 4px;
+      font-size: 10px; color: #475569; margin-bottom: 8px;
+    }
+    .vol-trend-row .vup   { color: #22c55e; font-weight: 700; }
+    .vol-trend-row .vdown { color: #f87171; font-weight: 700; }
+    .vol-trend-row .vflat { color: #475569; }
+    .vol-trend-row .vlabel { color: #334155; font-size: 9px; }
+
+    .chart-wrap { position: relative; height: 130px; }
+    .chart-legend-row {
+      display: flex; gap: 12px; margin-top: 5px; justify-content: flex-end;
+    }
+    .cleg-vol {
+      font-size: 9.5px; color: #94a3b8;
+      border-left: 3px solid; padding-left: 4px;
+    }
+    .cleg-boost {
+      font-size: 9.5px; color: #e879f9;
+    }
+    .total-label { text-align: right; font-size: 10.5px; color: #475569; margin-top: 5px; }
+    .total-label span { color: #64748b; font-weight: 600; }
+
+    /* ââ Summary section ââ */
+    .summary-section {
+      max-width: 900px; margin: 0 auto 36px;
+      background: #1e293b; border: 1px solid #2d3f55;
+      border-radius: 14px; padding: 24px 28px;
+    }
+    .summary-title {
+      font-size: 14px; font-weight: 700; color: #f1f5f9;
+      margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+    }
+    .summary-title span { color: #94a3b8; font-weight: 400; font-size: 12px; }
+    .month-cards {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 12px; margin-bottom: 22px;
+    }
+    .month-card {
+      background: #0f1117; border: 1px solid #2d3f55;
+      border-radius: 10px; padding: 14px 16px;
+      text-align: center;
+    }
+    .month-card .mc-label { font-size: 11px; color: #64748b; margin-bottom: 4px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .month-card .mc-val   { font-size: 20px; font-weight: 700; color: #f1f5f9; line-height: 1.1; }
+    .month-card .mc-delta { font-size: 11px; margin-top: 4px; font-weight: 600; }
+    .mc-delta.up   { color: #22c55e; }
+    .mc-delta.down { color: #f87171; }
+    .mc-delta.base { color: #475569; }
+    .summary-chart-wrap { position: relative; height: 180px; }
+  </style>
+</head>
+<body>
+
+<h1>Boost:meme &lt;10% â Weighted Score Ranking</h1>
+<p class="subtitle">Ranked by combined signal Â· DEC â JAN â FEB</p>
+
+<div class="badge-row">
+  <div class="badge"><span>26</span> qualifying projects</div>
+  <div class="badge">Boost:meme <span>&lt;10%</span> all 3 months</div>
+</div>
+
+<div class="formula-bar">
+  <div class="formula-vol">ð Volume Trend Â· 80%</div>
+  <div class="formula-boost">ð Boost Drop Â· 20%</div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot top"></div><span><strong style="color:#22c55e">Top tier</strong> â score â¥ 50</span></div>
+  <div class="legend-item"><div class="legend-dot mid"></div><span><strong style="color:#f59e0b">Mid tier</strong> â score 30â49</span></div>
+  <div class="legend-item"><div class="legend-dot normal"></div><span>Lower signal â score &lt; 30</span></div>
+</div>
+
+<!-- ââ Summary section (populated by JS after project data is defined) ââ -->
+<div class="summary-section">
+  <div class="summary-title">Total Fee Generating Volume <span>all 26 qualifying projects</span></div>
+  <div class="month-cards" id="monthCards"></div>
+  <div class="summary-chart-wrap"><canvas id="summaryChart"></canvas></div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const MONTHS = ['DEC','JAN','FEB'];
+
+const projects = [
+  { name: 'Stacey Barry',          bd: 'Stacey Lau',   boost: [0.84, 6.93, 5.10], vol: [1283304, 2485660, 1733034] },
+  { name: 'Stacey DBZ Club',       bd: 'Stacey Lau',   boost: [1.40, 1.01, 0.15], vol: [421548,  4186184, 1526691] },
+  { name: 'Blair Trends fun',      bd: 'Blair Lu',     boost: [2.87, 0.97, 1.90], vol: [1600236, 3667850, 1470507] },
+  { name: 'Cherry dogshitç¤¾åº',    bd: 'Cherry Zhu',   boost: [0.74, 5.99, 5.48], vol: [2021009, 1776758, 1395075] },
+  { name: 'OKX Phanes TG BOT',     bd: 'Max Coulter',  boost: [5.70, 9.12, 1.43], vol: [588309,  1475960, 1321080] },
+  { name: 'Blair MemeRadar',       bd: 'Blair Lu',     boost: [0.03, 2.03, 0.32], vol: [120066,  220705,  843971]  },
+  { name: 'OKX Yangyu',            bd: 'Georgia Qin',  boost: [0.08, 0.32, 0.09], vol: [229465,  518892,  784609]  },
+  { name: 'OKX archielim',         bd: 'Amanda Ong',   boost: [0.79, 0.00, 0.00], vol: [24717,   467514,  611776]  },
+  { name: 'Georgia xxyycom',       bd: 'Georgia Qin',  boost: [0.03, 0.03, 0.05], vol: [122724,  954671,  431079]  },
+  { name: 'Stacey å¤ç½',           bd: 'Stacey Lau',   boost: [0.00, 2.44, 0.02], vol: [43088,   479421,  378414]  },
+  { name: 'Stacey eth200000',      bd: 'Stacey Lau',   boost: [0.11, 1.02, 0.72], vol: [291225,  660255,  376719]  },
+  { name: 'Georgia A9xiaohui',     bd: 'Georgia Qin',  boost: [3.67, 7.60, 1.97], vol: [383995,  700735,  374455]  },
+  { name: 'Degeneracy By BuLL',    bd: 'Georgia Qin',  boost: [0.04, 0.12, 0.00], vol: [532824,  337913,  290525]  },
+  { name: 'Junardi',               bd: 'Stacey Lau',   boost: [0.00, 6.69, 5.25], vol: [634,     25721,   287334]  },
+  { name: 'Georgia æ­ååè´¢',      bd: 'Georgia Qin',  boost: [0.12, 0.54, 0.11], vol: [201428,  412448,  233719]  },
+  { name: 'OKX Community',         bd: 'Blair Lu',     boost: [1.47, 0.98, 1.99], vol: [94852,   267445,  203447]  },
+  { name: 'Cherry dogshit Alex 1', bd: 'Cherry Zhu',   boost: [5.69, 7.08, 4.18], vol: [615050,  338139,  200263]  },
+  { name: 'Stacey GGININDER',      bd: 'Stacey Lau',   boost: [0.27, 0.59, 0.36], vol: [256922,  265608,  198406]  },
+  { name: 'OKX bnnmeme',           bd: 'Starry Liu',   boost: [0.15, 0.76, 1.32], vol: [527694,  634075,  198110]  },
+  { name: 'OKX facebook group',    bd: 'Amanda Ong',   boost: [7.37, 9.93, 0.75], vol: [464248,  585017,  191206]  },
+  { name: 'Blair 6551Dex',         bd: 'Blair Lu',     boost: [0.13, 0.09, 0.00], vol: [61250,   174601,  190856]  },
+  { name: 'Cherry HUTU',           bd: 'Cherry Zhu',   boost: [0.01, 0.12, 0.00], vol: [288150,  660891,  165673]  },
+  { name: 'OKX ley',               bd: 'Amanda Ong',   boost: [5.74, 6.56, 1.57], vol: [143146,  166633,  145910]  },
+  { name: 'OKX aristo00692698',    bd: 'Georgia Qin',  boost: [3.57, 0.61, 0.22], vol: [111491,  801081,  144385]  },
+  { name: 'å¤§è¡¨å¥',                 bd: 'Starry Liu',   boost: [1.20, 2.23, 3.84], vol: [789614,  879588,  137774]  },
+  { name: 'ff2699',                bd: 'Stacey Lau',   boost: [0.10, 0.07, 0.11], vol: [145545,  230294,  124305]  },
+];
+
+// ââ Build summary section ââ
+(function() {
+  const totals = MONTHS.map((_, mi) => projects.reduce((s, p) => s + p.vol[mi], 0));
+  const grandTotal = totals.reduce((a,b)=>a+b,0);
+
+  function fmtUSD(v) {
+    if (v >= 1e6) return '$' + (v/1e6).toFixed(2) + 'M';
+    if (v >= 1e3) return '$' + (v/1e3).toFixed(0) + 'K';
+    return '$' + v;
+  }
+  function pctChange(prev, curr) {
+    if (!prev) return '';
+    const d = ((curr - prev) / prev * 100);
+    return (d >= 0 ? 'â² +' : 'â¼ ') + Math.abs(d).toFixed(1) + '% vs prev month';
+  }
+
+  // Month cards
+  const cards = document.getElementById('monthCards');
+  MONTHS.forEach((m, i) => {
+    const delta = i === 0
+      ? '<div class="mc-delta base">â baseline</div>'
+      : totals[i] >= totals[i-1]
+        ? `<div class="mc-delta up">â² +${((totals[i]-totals[i-1])/totals[i-1]*100).toFixed(1)}% vs ${MONTHS[i-1]}</div>`
+        : `<div class="mc-delta down">â¼ ${((totals[i]-totals[i-1])/totals[i-1]*100).toFixed(1)}% vs ${MONTHS[i-1]}</div>`;
+    cards.innerHTML += `
+      <div class="month-card">
+        <div class="mc-label">${m}</div>
+        <div class="mc-val">${fmtUSD(totals[i])}</div>
+        ${delta}
+      </div>`;
+  });
+
+  // Summary line chart
+  const ctx = document.getElementById('summaryChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: MONTHS,
+      datasets: [{
+        label: 'Total Fee Volume',
+        data: totals,
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56,189,248,0.10)',
+        borderWidth: 2.5,
+        pointRadius: 6,
+        pointBackgroundColor: '#38bdf8',
+        pointBorderColor: '#0f1117',
+        pointBorderWidth: 2,
+        fill: true,
+        tension: 0.35,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ' Total: ' + fmtUSD(c.raw) } }
+      },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 12, weight: '600' } }, grid: { color: '#1e2d40' } },
+        y: {
+          ticks: { color: '#64748b', font: { size: 10 }, callback: v => fmtUSD(v) },
+          grid: { color: '#1e2d40' }
+        }
+      }
+    }
+  });
+})();
+
+const BD_COLOURS = {
+  'Stacey Lau':  '#818cf8', 'Blair Lu':    '#34d399',
+  'Cherry Zhu':  '#f472b6', 'Georgia Qin': '#fb923c',
+  'Amanda Ong':  '#38bdf8', 'Max Coulter': '#a78bfa',
+  'Starry Liu':  '#fbbf24', 'K Matt Coyle':'#6ee7b7',
+};
+
+function fmtUSD(v) {
+  if (v >= 1e6) return '$' + (v/1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return '$' + (v/1e3).toFixed(0) + 'K';
+  return '$' + v;
+}
+
+// Vol trend score: normalized slope (FEB-DEC) / mean_vol
+function volTrendRaw(p) {
+  const mean = (p.vol[0] + p.vol[1] + p.vol[2]) / 3;
+  return (p.vol[2] - p.vol[0]) / mean;
+}
+// Boost drop score: DEC_boost - FEB_boost (positive = falling)
+function boostDropRaw(p) {
+  return p.boost[0] - p.boost[2];
+}
+
+// Compute raw scores
+const volRaws   = projects.map(volTrendRaw);
+const boostRaws = projects.map(boostDropRaw);
+
+// Min-max normalize to 0â100
+function normalize(arr) {
+  const mn = Math.min(...arr), mx = Math.max(...arr);
+  const rng = mx - mn || 1;
+  return arr.map(v => (v - mn) / rng * 100);
+}
+const volNorm   = normalize(volRaws);
+const boostNorm = normalize(boostRaws);
+
+// Combined score 80/20
+projects.forEach((p, i) => {
+  p.volScore   = volNorm[i];
+  p.boostScore = boostNorm[i];
+  p.score      = 0.8 * volNorm[i] + 0.2 * boostNorm[i];
+});
+
+// Sort by combined score descending
+projects.sort((a, b) => b.score - a.score);
+
+function getTier(score) {
+  if (score >= 50) return 'tier-top';
+  if (score >= 30) return 'tier-mid';
+  return 'tier-low';
+}
+
+function boostArrow(prev, curr) {
+  const d = curr - prev;
+  if (d > 0.1)  return '<span class="arr-up">â²</span>';
+  if (d < -0.1) return '<span class="arr-down">â¼</span>';
+  return '<span class="arr-flat">â</span>';
+}
+
+function volArrow(a, b) {
+  if (b > a * 1.02) return '<span class="vup">â²</span>';
+  if (b < a * 0.98) return '<span class="vdown">â¼</span>';
+  return '<span class="vflat">â</span>';
+}
+
+const grid = document.getElementById('grid');
+
+projects.forEach((p, idx) => {
+  const tier   = getTier(p.score);
+  const colour = BD_COLOURS[p.bd] || '#94a3b8';
+  const total  = p.vol.reduce((a,b)=>a+b,0);
+  const rank   = idx + 1;
+
+  // Boost pills
+  const boostPills = MONTHS.map((m,i) => {
+    const arr = i === 0 ? '' : boostArrow(p.boost[i-1], p.boost[i]);
+    return `<span class="boost-pill">${m} <strong>${p.boost[i].toFixed(2)}%</strong>${arr}</span>`;
+  }).join('');
+
+  // Vol trend row
+  const vtRow = `
+    <span class="vlabel">${fmtUSD(p.vol[0])}</span>
+    ${volArrow(p.vol[0], p.vol[1])}
+    <span class="vlabel">${fmtUSD(p.vol[1])}</span>
+    ${volArrow(p.vol[1], p.vol[2])}
+    <span class="vlabel">${fmtUSD(p.vol[2])}</span>`;
+
+  // Score fill widths (vol = 80% of track, boost = 20%)
+  const volFillPct   = (p.volScore / 100) * 80;
+  const boostFillPct = (p.boostScore / 100) * 20;
+
+  const tierLabel = tier === 'tier-top' ? `#${rank} Top Pick`
+                  : tier === 'tier-mid' ? `#${rank}`
+                  : `#${rank}`;
+
+  // Bar colours for chart
+  let barBg, barBorder;
+  if (tier === 'tier-top') {
+    barBg = ['#22c55e33','#22c55e66','#22c55ecc']; barBorder = '#22c55e';
+  } else if (tier === 'tier-mid') {
+    barBg = ['#f59e0b33','#f59e0b66','#f59e0bcc']; barBorder = '#f59e0b';
+  } else {
+    barBg = [colour+'33', colour+'66', colour+'99']; barBorder = colour;
+  }
+
+  const card = document.createElement('div');
+  card.className = `card ${tier}`;
+  card.innerHTML = `
+    <div class="rank-badge">${tierLabel}</div>
+    <div class="card-header">
+      <div class="project-name">${p.name}</div>
+      <div class="bd-tag">${p.bd}</div>
+    </div>
+
+    <div class="score-section">
+      <div class="score-label-row">
+        <span class="score-label">Combined score</span>
+        <span class="score-value">${p.score.toFixed(1)}</span>
+      </div>
+      <div class="score-track">
+        <div class="score-fill-vol"   style="width:${volFillPct}%"></div>
+        <div class="score-fill-boost" style="width:${boostFillPct}%"></div>
+      </div>
+      <div class="sub-scores">
+        <div class="sub-score vol-sub">Vol trend <span>${p.volScore.toFixed(0)}/100</span> Ã80%</div>
+        <div class="sub-score boost-sub">Boost drop <span>${p.boostScore.toFixed(0)}/100</span> Ã20%</div>
+      </div>
+    </div>
+
+    <div class="boost-row">${boostPills}</div>
+    <div class="vol-trend-row">${vtRow}</div>
+    <div class="chart-wrap"><canvas id="c${idx}"></canvas></div>
+    <div class="chart-legend-row">
+      <span class="cleg-vol" style="border-color:${barBorder}">&#9646; Fee Volume</span>
+      <span class="cleg-boost">&#9632; Boost:meme %</span>
+    </div>
+    <div class="total-label">3-month total: <span>${fmtUSD(total)}</span></div>
+  `;
+  grid.appendChild(card);
+
+  const ctx = card.querySelector(`#c${idx}`).getContext('2d');
+  new Chart(ctx, {
+    data: {
+      labels: MONTHS,
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Fee Volume',
+          data: p.vol,
+          backgroundColor: barBg,
+          borderColor: barBorder,
+          borderWidth: 1.5,
+          borderRadius: 4,
+          yAxisID: 'yVol',
+        },
+        {
+          type: 'line',
+          label: 'Boost:meme %',
+          data: p.boost,
+          borderColor: '#e879f9',
+          backgroundColor: '#e879f922',
+          borderWidth: 2,
+          pointRadius: 4,
+          pointBackgroundColor: '#e879f9',
+          pointBorderColor: '#0f1117',
+          pointBorderWidth: 1.5,
+          fill: false,
+          tension: 0.3,
+          yAxisID: 'yBoost',
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: c => c.datasetIndex === 0
+              ? ' Vol: ' + fmtUSD(c.raw)
+              : ' Boost: ' + c.raw.toFixed(2) + '%'
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { color: '#1e293b' } },
+        yVol: {
+          position: 'left',
+          ticks: { color: '#64748b', font: { size: 9 }, callback: v => fmtUSD(v) },
+          grid: { color: '#1e2d40' }
+        },
+        yBoost: {
+          position: 'right',
+          ticks: {
+            color: '#c026d3',
+            font: { size: 9 },
+            callback: v => v.toFixed(1) + '%'
+          },
+          grid: { drawOnChartArea: false },
+          min: 0,
+        }
+      }
+    }
+  });
+});
+</script>
+</body>
+</html>
